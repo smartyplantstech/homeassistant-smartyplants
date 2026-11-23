@@ -137,7 +137,9 @@ SENSOR_TYPES: tuple[SmartyPlantsSensorDescription, ...] = (
         value_fn=lambda sensor: _numeric((sensor.get("health") or {}).get("score")),
     ),
     SmartyPlantsSensorDescription(
-        key="fertilise_days",
+        # Key spelled as core spells it so the unique id survives the move;
+        # the translation key keeps the British name users already see.
+        key="fertilize",
         translation_key="fertilise_days",
         suggested_display_precision=0,
         readings_key="fertiliser",

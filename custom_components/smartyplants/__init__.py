@@ -3,10 +3,11 @@
 from pysmartyplants import SmartyPlantsClient
 
 from homeassistant.const import CONF_API_KEY, CONF_HOST, Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .const import DEFAULT_HOST
+from .const import DEFAULT_HOST, DOMAIN, FERTILIZE_SUFFIX, LEGACY_FERTILISE_SUFFIX
 from .coordinator import SmartyPlantsConfigEntry, SmartyPlantsCoordinator
 from .webhook import async_register_webhook, async_unregister_webhook
 
@@ -17,6 +18,8 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: SmartyPlantsConfigEntry
 ) -> bool:
     """Set up SmartyPlants from a config entry."""
+    await _async_migrate_legacy_unique_ids(hass, entry)
+
     client = SmartyPlantsClient(
         entry.data[CONF_API_KEY],
         host=entry.data.get(CONF_HOST, DEFAULT_HOST),
@@ -41,6 +44,32 @@ async def async_setup_entry(
     )
 
     return True
+
+
+async def _async_migrate_legacy_unique_ids(
+    hass: HomeAssistant, entry: SmartyPlantsConfigEntry
+) -> None:
+    """Rename the fertilise unique ids to the spelling the core integration uses.
+
+    Prepared from this side: core is not expected to know about this integration.
+    """
+    registry = er.async_get(hass)
+
+    @callback
+    def _migrate(registry_entry: er.RegistryEntry) -> dict[str, str] | None:
+        if not registry_entry.unique_id.endswith(LEGACY_FERTILISE_SUFFIX):
+            return None
+        new_unique_id = (
+            registry_entry.unique_id.removesuffix(LEGACY_FERTILISE_SUFFIX)
+            + FERTILIZE_SUFFIX
+        )
+        # Both ids exist when core has already run once, and claiming a taken
+        # unique id would abort setup.
+        if registry.async_get_entity_id(registry_entry.domain, DOMAIN, new_unique_id):
+            return None
+        return {"new_unique_id": new_unique_id}
+
+    await er.async_migrate_entries(hass, entry.entry_id, _migrate)
 
 
 async def async_unload_entry(
